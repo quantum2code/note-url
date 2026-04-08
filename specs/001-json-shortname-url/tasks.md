@@ -70,9 +70,9 @@
 - [x] T018 [US2] Restore state from the URL hash during app startup in frontend/src/state.ts
 - [x] T019 [US2] Handle invalid or unknown hash versions with user-facing errors in frontend/src/ui/status.ts
 - [x] T020 [US2] Implement passphrase prompt and decrypt flow for encrypted notes in frontend/src/App.tsx
-- [ ] T021 [US2] Add locked-note state and fresh-note reset helper in frontend/src/state.ts
-- [ ] T022 [US2] Add editor locked UI (disable input + message) in frontend/src/components/Editor.tsx
-- [ ] T023 [US2] Wire locked-note banner with "Unlock" + "Start fresh note" actions in frontend/src/App.tsx
+- [x] T021 [US2] Add locked-note state and fresh-note reset helper in frontend/src/state.ts
+- [x] T022 [US2] Add editor locked UI (disable input + message) in frontend/src/components/Editor.tsx
+- [x] T023 [US2] Wire locked-note banner with "Unlock" + "Start fresh note" actions in frontend/src/App.tsx
 
 **Checkpoint**: User Story 2 is independently functional
 
@@ -97,8 +97,8 @@
 
 **Purpose**: Improvements that affect multiple user stories
 
-- [ ] T026 [P] Add a manual QA checklist in tests/manual/checklist.md
-- [ ] T027 Debounce hash writes to avoid excessive updates in frontend/src/state.ts
+- [x] T026 [P] Add a manual QA checklist in tests/manual/checklist.md
+- [x] T027 Debounce hash writes to avoid excessive updates in frontend/src/state.ts
 - [x] T028 Update quickstart instructions in specs/001-json-shortname-url/quickstart.md
 
 ---

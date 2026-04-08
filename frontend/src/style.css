@@ -125,6 +125,12 @@ body {
   align-items: center;
 }
 
+.status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .status-decrypt input {
   border-radius: 999px;
   border: 1px solid var(--border);
