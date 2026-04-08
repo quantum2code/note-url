@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { decryptContent, encryptContent } from "./crypto";
 import Editor from "./components/Editor";
+import Button from "./components/Button";
+import Input from "./components/Input";
 import StatusBanner, { type StatusState } from "./components/StatusBanner";
 import Share from "./ui/share";
 import { buildHashErrorStatus, buildUrlLengthWarning } from "./ui/status";
@@ -34,7 +36,7 @@ const useNoteSnapshot = (): NoteSnapshot => {
   return snapshot;
 };
 
-const App: React.FC = () => {
+const App = () => {
   const snapshot = useNoteSnapshot();
   const [status, setStatus] = useState<StatusState>(null);
   const [lengthWarningDismissedHash, setLengthWarningDismissedHash] = useState<
@@ -203,6 +205,12 @@ const App: React.FC = () => {
     }
 
     setPassphrase(value);
+    const hasContent = Boolean(snapshot.content);
+
+    if (hasContent) {
+      await applyHashUpdate(snapshot.content, value);
+    }
+
     if (snapshot.payload?.isEncrypted) {
       updateStatus({
         tone: "warning",
@@ -211,7 +219,7 @@ const App: React.FC = () => {
       });
       return;
     }
-    if (!snapshot.content) {
+    if (!hasContent) {
       updateStatus({
         tone: "info",
         title: "Passphrase set",
@@ -219,8 +227,6 @@ const App: React.FC = () => {
       });
       return;
     }
-
-    await applyHashUpdate(snapshot.content, value);
     updateStatus({
       tone: "success",
       title: "Passphrase enabled",
@@ -331,53 +337,46 @@ const App: React.FC = () => {
     [passphraseState],
   );
 
+  const showPassphraseOverlay = Boolean(
+    snapshot.payload?.isEncrypted && !snapshot.content,
+  );
+
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <h1>Hash Notes</h1>
-        <p>
-          Write a note, keep it in the URL, add a passphrase only when you need
-          privacy.
-        </p>
+    <div className="">
+      <header className="">
+        <h1 className="font-bold text-4xl ">#ash Notes</h1>
+        <p className="ml-1">Write disposable notes ...</p>
       </header>
 
-      <StatusBanner status={activeStatus} onClear={handleStatusClear}>
-        {showDecryptPrompt && snapshot.payload?.isEncrypted ? (
-          <div className="status-decrypt">
-            <input
-              ref={decryptInputRef}
-              type="password"
-              placeholder="Passphrase for this note"
-              autoComplete="current-password"
-              value={decryptInput}
-              onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                setDecryptInput(event.target.value)
-              }
+      <main className="flex w-full gap-7">
+        <section
+          className="bg-white rounded-4xl decoration-0 overflow-hidden relative shadow-xl"
+          data-slot="editor"
+        >
+          {showPassphraseOverlay ? (
+            <div className="absolute size-full bg-black/20 backdrop-blur-2xl z-10 flex flex-col items-center justify-center gap-3 rounded-[31px] border-4 border-neutral-200">
+              <h2 className="font-medium">Note is locked!</h2>
+              <Input
+                ref={decryptInputRef}
+                type="password"
+                placeholder="Enter the passphrase"
+                value={decryptInput}
+                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                  setDecryptInput(event.target.value)
+                }
+              />
+              <Button onClick={handleDecrypt}>Decrypt</Button>
+            </div>
+          ) : null}
+          <div className="p-5 px-8">
+            <Editor
+              value={snapshot.content}
+              onChange={handleEditorInput}
+              onClear={handleClearNote}
             />
-            <button type="button" className="btn" onClick={handleDecrypt}>
-              Decrypt
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => setShowDecryptPrompt(false)}
-            >
-              Dismiss
-            </button>
           </div>
-        ) : null}
-      </StatusBanner>
-
-      <main className="app-main">
-        <section className="panel" data-slot="editor">
-          <h2>Editor</h2>
-          <Editor
-            value={snapshot.content}
-            onChange={handleEditorInput}
-            onClear={handleClearNote}
-          />
-          <div className="passphrase-panel">
-            <div className="passphrase-row">
+          <div className=" bg-linear-to-b from-yellow-400/30 to-yellow-500/50 p-5 flex-col">
+            <div className="flex gap-2 items-center pl-1 mb-4">
               <input
                 type="checkbox"
                 id={passphraseControls.toggleId}
@@ -387,44 +386,53 @@ const App: React.FC = () => {
                   handleToggleChange(event.target.checked)
                 }
               />
-              <label htmlFor={passphraseControls.toggleId}>
+              <label
+                htmlFor={passphraseControls.toggleId}
+                className="font-medium"
+              >
                 Encrypt with passphrase
               </label>
             </div>
-            <div className="passphrase-input">
-              <input
-                ref={passphraseInputRef}
-                type="password"
-                placeholder="Enter passphrase"
-                autoComplete="new-password"
-                disabled={passphraseDisabled}
-                value={passphraseControls.inputValue}
-                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                  passphraseControls.onInputChange(event.target.value)
-                }
-              />
-              <button
-                type="button"
-                className="btn"
-                disabled={passphraseDisabled}
-                onClick={passphraseControls.onSet}
-              >
-                Set passphrase
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={!canClearPassphrase}
-                onClick={passphraseControls.onClear}
-              >
-                Clear
-              </button>
-            </div>
+            {
+              <div className="flex justify-between gap-6">
+                <Input
+                  ref={passphraseInputRef}
+                  type="password"
+                  placeholder="Enter passphrase"
+                  autoComplete="new-password"
+                  disabled={passphraseDisabled}
+                  value={passphraseControls.inputValue}
+                  onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                    passphraseControls.onInputChange(event.target.value)
+                  }
+                />
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    disabled={passphraseDisabled}
+                    onClick={passphraseControls.onSet}
+                  >
+                    Set passphrase
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={!canClearPassphrase}
+                    onClick={passphraseControls.onClear}
+                  >
+                    Clear
+                  </Button>
+                </div>
+              </div>
+            }
           </div>
         </section>
 
-        <section className="panel panel-secondary" data-slot="share">
-          <h2>Share</h2>
+        <section
+          className="rounded-4xl p-5 px-6 bg-linear-to-b from-white/90 to-white/50 h-fit"
+          data-slot="share"
+        >
+          <h2 className="font-medium text-xl">Share</h2>
           <Share
             url={shareUrl}
             hasHash={Boolean(snapshot.hash)}

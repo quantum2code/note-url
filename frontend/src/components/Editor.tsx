@@ -8,9 +8,9 @@ type EditorProps = {
 
 const Editor = ({ value, onChange, onClear }: EditorProps) => {
   return (
-    <div className="editor">
+    <div className="">
       <textarea
-        className="editor-textarea"
+        className="w-full outline-0"
         placeholder="Write your note here..."
         rows={12}
         value={value}
@@ -18,11 +18,11 @@ const Editor = ({ value, onChange, onClear }: EditorProps) => {
           onChange(event.target.value)
         }
       />
-      <div className="editor-actions">
+      {/* <div className="">
         <button type="button" className="btn btn-ghost" onClick={onClear}>
           Clear note
         </button>
-      </div>
+      </div> */}
     </div>
   );
 };
