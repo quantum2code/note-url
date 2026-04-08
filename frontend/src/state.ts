@@ -8,6 +8,8 @@ export type NoteState = {
   content: string;
   payload: HashPayload | null;
   hash: string;
+  isLocked: boolean;
+  lockedReason: string | null;
   secrets: SessionSecrets;
 };
 
@@ -23,9 +25,27 @@ const state: NoteState = {
   content: "",
   payload: null,
   hash: "",
+  isLocked: false,
+  lockedReason: null,
   secrets: {
     passphrase: null,
   },
+};
+
+const LOCKED_REASON =
+  "This note is encrypted. Unlock it or start a fresh note.";
+
+const setLockState = (isLocked: boolean, reason?: string | null): void => {
+  state.isLocked = isLocked;
+  state.lockedReason = isLocked ? (reason ?? LOCKED_REASON) : null;
+};
+
+const setLockFromPayload = (payload: HashPayload | null): void => {
+  if (payload?.isEncrypted) {
+    setLockState(true);
+  } else {
+    setLockState(false);
+  }
 };
 
 const emit = (): void => {
@@ -33,6 +53,8 @@ const emit = (): void => {
     content: state.content,
     payload: state.payload,
     hash: state.hash,
+    isLocked: state.isLocked,
+    lockedReason: state.lockedReason,
     secrets: { ...state.secrets },
   };
 
@@ -42,6 +64,10 @@ const emit = (): void => {
 const normalizeHash = (hash: string): string =>
   hash ? (hash.startsWith("#") ? hash : `#${hash}`) : "";
 
+const HASH_WRITE_DEBOUNCE_MS = 150;
+let hashWriteTimer: number | null = null;
+let pendingHash: string | null = null;
+
 const writeLocationHash = (hash: string): void => {
   if (window.location.hash === hash) {
     return;
@@ -50,12 +76,38 @@ const writeLocationHash = (hash: string): void => {
   window.location.hash = hash;
 };
 
+const cancelPendingHashWrite = (): void => {
+  if (hashWriteTimer !== null) {
+    window.clearTimeout(hashWriteTimer);
+    hashWriteTimer = null;
+  }
+  pendingHash = null;
+};
+
+const flushHashWrite = (hash: string): void => {
+  cancelPendingHashWrite();
+  writeLocationHash(hash);
+};
+
+const scheduleHashWrite = (hash: string): void => {
+  cancelPendingHashWrite();
+  pendingHash = hash;
+  hashWriteTimer = window.setTimeout(() => {
+    hashWriteTimer = null;
+    const nextHash = pendingHash ?? "";
+    pendingHash = null;
+    writeLocationHash(nextHash);
+  }, HASH_WRITE_DEBOUNCE_MS);
+};
+
 export const subscribe = (listener: Listener): (() => void) => {
   listeners.add(listener);
   listener({
     content: state.content,
     payload: state.payload,
     hash: state.hash,
+    isLocked: state.isLocked,
+    lockedReason: state.lockedReason,
     secrets: { ...state.secrets },
   });
 
@@ -66,6 +118,8 @@ export const getState = (): NoteState => ({
   content: state.content,
   payload: state.payload,
   hash: state.hash,
+  isLocked: state.isLocked,
+  lockedReason: state.lockedReason,
   secrets: { ...state.secrets },
 });
 
@@ -94,7 +148,12 @@ export const getPassphrase = (): string | null => state.secrets.passphrase;
 export const setHashPayload = (payload: HashPayload | null): void => {
   state.payload = payload;
   state.hash = payload ? serializeHash(payload) : "";
-  writeLocationHash(state.hash);
+  setLockState(false);
+  if (!state.hash) {
+    flushHashWrite("");
+  } else {
+    scheduleHashWrite(state.hash);
+  }
   emit();
 };
 
@@ -104,6 +163,7 @@ export const restoreFromLocation = (): HashPayload | null => {
     state.hash = "";
     state.payload = null;
     state.content = "";
+    setLockState(false);
     emit();
     return null;
   }
@@ -112,6 +172,7 @@ export const restoreFromLocation = (): HashPayload | null => {
   state.hash = hash;
   state.payload = payload;
   state.content = payload.isEncrypted ? "" : payload.content;
+  setLockFromPayload(payload);
   emit();
   return payload;
 };
@@ -119,6 +180,21 @@ export const restoreFromLocation = (): HashPayload | null => {
 export const clearNote = (): void => {
   state.content = "";
   setHashPayload(null);
+};
+
+export const unlockNote = (): void => {
+  setLockState(false);
+  emit();
+};
+
+export const startFreshNote = (): void => {
+  state.content = "";
+  state.payload = null;
+  state.hash = "";
+  state.secrets.passphrase = null;
+  setLockState(false);
+  flushHashWrite("");
+  emit();
 };
 
 export const readHashFromLocation = (): HashPayload | null => {
@@ -135,6 +211,7 @@ export const syncHashFromLocation = (): HashPayload | null => {
   if (!hash) {
     state.hash = "";
     state.payload = null;
+    setLockState(false);
     emit();
     return null;
   }
@@ -142,6 +219,7 @@ export const syncHashFromLocation = (): HashPayload | null => {
   const payload = parseHash(hash);
   state.hash = hash;
   state.payload = payload;
+  setLockFromPayload(payload);
   emit();
   return payload;
 };
@@ -151,7 +229,8 @@ export const setHashString = (hash: string): HashPayload | null => {
   if (!normalized) {
     state.hash = "";
     state.payload = null;
-    writeLocationHash("");
+    setLockState(false);
+    flushHashWrite("");
     emit();
     return null;
   }
@@ -159,7 +238,8 @@ export const setHashString = (hash: string): HashPayload | null => {
   const payload = parseHash(normalized);
   state.hash = normalized;
   state.payload = payload;
-  writeLocationHash(normalized);
+  setLockFromPayload(payload);
+  flushHashWrite(normalized);
   emit();
   return payload;
 };
@@ -170,6 +250,7 @@ export const startHashSync = (options: HashSyncOptions = {}): (() => void) => {
     if (!hash) {
       state.hash = "";
       state.payload = null;
+      setLockState(false);
       emit();
       return;
     }
@@ -178,10 +259,12 @@ export const startHashSync = (options: HashSyncOptions = {}): (() => void) => {
       const payload = parseHash(hash);
       state.hash = hash;
       state.payload = payload;
+      setLockFromPayload(payload);
       emit();
     } catch (error) {
       state.hash = hash;
       state.payload = null;
+      setLockState(false);
       emit();
       if (error instanceof Error) {
         options.onError?.(error);

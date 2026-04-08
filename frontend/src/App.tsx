@@ -10,10 +10,12 @@ import {
   getPassphrase,
   getState,
   restoreFromLocation,
+  startFreshNote,
   setContent,
   setHashPayload,
   setPassphrase,
   subscribe,
+  unlockNote,
 } from "./state";
 
 type NoteSnapshot = ReturnType<typeof getState>;
@@ -68,8 +70,6 @@ const App: React.FC = () => {
     () => buildUrlLengthWarning(snapshot.hash, lengthWarningDismissedHash),
     [snapshot.hash, lengthWarningDismissedHash],
   );
-  const activeStatus =
-    status?.tone === "error" ? status : (lengthWarning ?? status);
 
   const handleStatusClear = (): void => {
     if (lengthWarning && activeStatus === lengthWarning) {
@@ -103,6 +103,7 @@ const App: React.FC = () => {
     try {
       const payload = restoreFromLocation();
       if (!payload) {
+        updateStatus(null);
         return;
       }
 
@@ -112,11 +113,7 @@ const App: React.FC = () => {
       }
 
       setShowDecryptPrompt(true);
-      updateStatus({
-        tone: "warning",
-        title: "Encrypted note",
-        message: "This note is encrypted. Enter the passphrase to unlock it.",
-      });
+      updateStatus(null);
     } catch (error) {
       updateStatus(buildHashErrorStatus(error));
     }
@@ -262,6 +259,7 @@ const App: React.FC = () => {
       const decrypted = await decryptContent(snapshot.payload.crypto, value);
       setContent(decrypted);
       setPassphrase(value);
+      unlockNote();
       setDecryptInput("");
       setShowDecryptPrompt(false);
       updateStatus({
@@ -279,6 +277,24 @@ const App: React.FC = () => {
             : "Unable to decrypt this note.",
       });
     }
+  };
+
+  const handleUnlockPrompt = (): void => {
+    setShowDecryptPrompt(true);
+    updateStatus(null);
+    decryptInputRef.current?.focus();
+  };
+
+  const handleStartFreshNote = (): void => {
+    cancelPendingHashUpdate();
+    startFreshNote();
+    setShowDecryptPrompt(false);
+    setDecryptInput("");
+    updateStatus({
+      tone: "info",
+      title: "Fresh note",
+      message: "The locked note was cleared. Start a new note.",
+    });
   };
 
   const handleCopyLink = async (): Promise<void> => {
@@ -314,6 +330,25 @@ const App: React.FC = () => {
     }
   };
 
+  const lockedStatus: StatusState = snapshot.isLocked
+    ? {
+        tone: "warning",
+        title: "Locked note",
+        message:
+          snapshot.lockedReason ??
+          "This note is locked. Unlock it to start editing.",
+        action: {
+          label: "Unlock",
+          onClick: handleUnlockPrompt,
+        },
+      }
+    : null;
+
+  const activeStatus =
+    status?.tone === "error"
+      ? status
+      : (lockedStatus ?? lengthWarning ?? status);
+
   const passphraseControls = useMemo(
     () => ({
       toggleId: "passphrase-toggle",
@@ -331,6 +366,9 @@ const App: React.FC = () => {
     [passphraseState],
   );
 
+  const showDecryptInput =
+    showDecryptPrompt && Boolean(snapshot.payload?.isEncrypted);
+
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -342,7 +380,7 @@ const App: React.FC = () => {
       </header>
 
       <StatusBanner status={activeStatus} onClear={handleStatusClear}>
-        {showDecryptPrompt && snapshot.payload?.isEncrypted ? (
+        {showDecryptInput ? (
           <div className="status-decrypt">
             <input
               ref={decryptInputRef}
@@ -355,14 +393,28 @@ const App: React.FC = () => {
               }
             />
             <button type="button" className="btn" onClick={handleDecrypt}>
-              Decrypt
+              Unlock
             </button>
             <button
               type="button"
               className="btn btn-ghost"
               onClick={() => setShowDecryptPrompt(false)}
             >
-              Dismiss
+              Cancel
+            </button>
+          </div>
+        ) : null}
+        {snapshot.isLocked ? (
+          <div className="status-actions">
+            <button type="button" className="btn" onClick={handleUnlockPrompt}>
+              Unlock
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={handleStartFreshNote}
+            >
+              Start fresh note
             </button>
           </div>
         ) : null}
@@ -375,6 +427,8 @@ const App: React.FC = () => {
             value={snapshot.content}
             onChange={handleEditorInput}
             onClear={handleClearNote}
+            isLocked={snapshot.isLocked}
+            lockedMessage={snapshot.lockedReason}
           />
           <div className="passphrase-panel">
             <div className="passphrase-row">
